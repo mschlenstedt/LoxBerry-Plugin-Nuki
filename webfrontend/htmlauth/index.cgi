@@ -466,6 +466,7 @@ if( $q->{ajax} ) {
 	
 	# Send default values to JavaScript
 	
+	$template->param("VERSION", $version);
 	$template->param("BRIDGETYPE", LoxBerry::JSON::escape(encode_json(\%bridgeType)));
 	$template->param("DEVICETYPE", LoxBerry::JSON::escape(encode_json(\%deviceType)));
 	$template->param("LOCKSTATE", LoxBerry::JSON::escape(encode_json(\%lockState)));
@@ -1059,6 +1060,7 @@ sub searchdevices
 				$cfgdev->{$results->{nukiId}}->{bridgeId} = $bridgeid;
 				$cfgdev->{$results->{nukiId}}->{name} = $results->{name};
 				$cfgdev->{$results->{nukiId}}->{deviceType} = $results->{deviceType};
+				$cfgdev->{$results->{nukiId}}->{lastKnownState} = $results->{lastKnownState};
 				$cfgdev->{$results->{nukiId}}->{rssi} = "";
 				$cfgdev->{$results->{nukiId}}->{paired} = 0;
 			}
