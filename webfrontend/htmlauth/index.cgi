@@ -395,13 +395,15 @@ if( $q->{ajax} ) {
 		foreach my $trycount (1..3) {
 			LOGINF "P$$ Checking device $device->{name} (nukiId $device->{nukiId} on bridge $device->{bridgeId}) TRY $trycount";
 			($error, $message, $response) = lockState($device->{bridgeId}, $device->{nukiId});
+			# No response object: Bridge is not configured (e.g. it was deleted), so a retry does not help
+			last if(!$response);
 			if($response->decoded_content) {
 				eval {
 					$jsondata = decode_json($response->decoded_content);
 				};
 			}
 			if($error or $jsondata->{success} ne "1") {
-				if( $jsondata->{success} ne "1" ) {
+				if( !$error ) {
 					$message = "Bridge responded ok, but returned success=FALSE querying the device.";
 					LOGERR "P$$ " . $message;
 				}
@@ -420,6 +422,11 @@ if( $q->{ajax} ) {
 				last;
 			}
 			LOGWARN "P$$ TRY $trycount Failure response";
+		}
+		
+		if(!$response) {
+			LOGWARN "P$$ Skipping device $device->{name} (nukiId $device->{nukiId}), it could not be queried: $message";
+			next;
 		}
 		
 		# Call PHP MQTT callback script to send data
@@ -915,13 +922,13 @@ sub lockState
 		$errors++;
 		$message="lockState: intBridgeId parameter missing";
 		LOGCRIT "P$$ ".$message;
-		return;
+		return ($errors, $message);
 	}
 	if(!$nukiId) {
 		$errors++;
 		$message="lockState: nukiId parameter missing";
 		LOGCRIT "P$$ ".$message;
-		return;
+		return ($errors, $message);
 	}
 	
 	my $jsonobjbridges = LoxBerry::JSON->new();
@@ -937,6 +944,7 @@ sub lockState
 	if(!$errors and !$bridges->{$intBridgeId}) {
 		$errors++;
 		$message="lockState: Given intBridgeId $intBridgeId is not known in your Bridge configuration";
+		LOGERR "P$$ ".$message;
 	}
 	
 	my $bridgeObj = $bridges->{$intBridgeId};
@@ -1163,6 +1171,12 @@ sub callback
 		LOGINF "P$$ callback: Parsing devices from Bridge " . $bridgeid . "";
 		if (!$cfgdev->{$bridgeid}->{token}) {
 			$bridgemsg = "callback: Bridge $bridgeid - No token in config, skipping.";
+			LOGERR "P$$ ".$bridgemsg;
+			$bridgeerrors++;
+			next;
+		}
+		if (!$cfgdev->{$bridgeid}->{ip} or !$cfgdev->{$bridgeid}->{port}) {
+			$bridgemsg = "callback: Bridge $bridgeid - No ip or port in config, skipping.";
 			LOGERR "P$$ ".$bridgemsg;
 			$bridgeerrors++;
 			next;
