@@ -31,7 +31,7 @@
 			"json:",
 			"sentbytype:",
 		);
-		$options = getopt(null, $longopts);
+		$options = getopt("", $longopts);
 		if( empty($options["json"]) or empty($options["sentbytype"]) ) {
 			echo "--json and --sentbytype parameters required\n";
 			exit(1);
@@ -89,7 +89,7 @@
 	echo "Host : $host\n";
 	echo "Port : $port\n";
 	echo "User : $brokeruser\n";
-	echo "Pass : " . substr($brokerpass, 0, 1) . str_repeat("*", strlen($brokerpass)-1) . "\n";
+	echo "Pass : " . substr($brokerpass, 0, 1) . str_repeat("*", max(0, strlen($brokerpass)-1)) . "\n";
 	echo "Type : " . $SentByType[$options["sentbytype"]] . " (" . $options["sentbytype"] . ")\n";
 	
 	echo "DATA : {$options["json"]}\n";
