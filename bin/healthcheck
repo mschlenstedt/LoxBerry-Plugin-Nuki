@@ -51,9 +51,9 @@
 		require_once "loxberry_io.php";
 		$mqttcred = mqtt_connectiondetails();
 		if( !empty($mqttcred) ) {
-			$brokeraddress = $mqttcred[brokeraddress];
-			$brokeruser = $mqttcred[brokeruser];
-			$brokerpass = $mqttcred[brokerpass];
+			$brokeraddress = $mqttcred["brokeraddress"];
+			$brokeruser = $mqttcred["brokeruser"];
+			$brokerpass = $mqttcred["brokerpass"];
 		} else {
 			setstatus(3, "Could not read MQTT Server settings from MQTT Gateway.");
 			exit;
@@ -116,7 +116,6 @@
 		if(time() > $start+3) {
 			break;
 		}
-		sleep(0.1);
 	}
 	$mqtt->close();
 	
