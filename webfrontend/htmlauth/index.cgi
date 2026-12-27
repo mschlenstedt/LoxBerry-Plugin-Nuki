@@ -1869,6 +1869,12 @@ sub getdevicedownloads
  	);
 	
 	$VI->VirtualInHttpCmd( Title => "${topic}_${nukiId}_batteryCritical", Comment => "$currdev->{name} Battery Critical");
+	# The Opener does not report a charge level
+	if( $devtype ne "2" ) {
+		$VI->VirtualInHttpCmd( Title => "${topic}_${nukiId}_batteryChargeState", Comment => "$currdev->{name} Battery Charge (%)");
+		$VI->VirtualInHttpCmd( Title => "${topic}_${nukiId}_batteryCharging", Comment => "$currdev->{name} Battery Charging");
+	}
+	$VI->VirtualInHttpCmd( Title => "${topic}_${nukiId}_keypadBatteryCritical", Comment => "$currdev->{name} Keypad Battery Critical");
 	$VI->VirtualInHttpCmd( Title => "${topic}_${nukiId}_doorsensorState", Comment => "$currdev->{name} Doorsensor");
 	$VI->VirtualInHttpCmd( Title => "${topic}_${nukiId}_mode", Comment => "$currdev->{name} Mode");
 	$VI->VirtualInHttpCmd( Title => "${topic}_${nukiId}_nukiId", Comment => "$currdev->{name} Nuki ID");
@@ -1897,9 +1903,26 @@ sub getdevicedownloads
 		$m .= '<td class="mqtttable_desccol">0..Battery ok 1..Battery low</td>'."\n";
 		$m .= "</tr>\n";
 		
+		if( $devtype ne "2" ) {
+			$m .= "<tr>\n";
+			$m .= '<td class="mqtttable_vicol">'."${topic}_${nukiId}_batteryChargeState</td>\n";
+			$m .= '<td class="mqtttable_desccol">Battery charge in % (0..100)</td>'."\n";
+			$m .= "</tr>\n";
+			
+			$m .= "<tr>\n";
+			$m .= '<td class="mqtttable_vicol">'."${topic}_${nukiId}_batteryCharging</td>\n";
+			$m .= '<td class="mqtttable_desccol">0..not charging 1..charging</td>'."\n";
+			$m .= "</tr>\n";
+		}
+		
+		$m .= "<tr>\n";
+		$m .= '<td class="mqtttable_vicol">'."${topic}_${nukiId}_keypadBatteryCritical</td>\n";
+		$m .= '<td class="mqtttable_desccol">0..Keypad battery ok 1..Keypad battery low (only with a paired Keypad)</td>'."\n";
+		$m .= "</tr>\n";
+		
 		$m .= '<tr>'."\n";
 		$m .= '<td class="mqtttable_vicol">'."${topic}_${nukiId}_doorsensorState</td>\n";
-		$m .= '<td class="mqtttable_desccol">0..unavailable 1..deactivated 2..door closed 3..door opened 4..door state unknown 5..calibrating</td>'."\n";
+		$m .= '<td class="mqtttable_desccol">0..unavailable 1..deactivated 2..door closed 3..door opened 4..door state unknown 5..calibrating 16..uncalibrated 240..removed 255..unknown</td>'."\n";
 		$m .= "</tr>\n";
 		
 		$m .= "<tr>\n";
@@ -1913,7 +1936,7 @@ sub getdevicedownloads
 		
 		$m .= "<tr>\n";
 		$m .= '<td class="mqtttable_vicol">'."${topic}_${nukiId}_mode</td>\n";
-		if( $devtype eq "0") {
+		if( $devtype eq "0" or $devtype eq "3" or $devtype eq "4" ) {
 			$m .= '<td class="mqtttable_desccol">'."Always '2' after complete setup</td>\n";
 		} elsif ($devtype eq "2") {
 			$m .= '<td class="mqtttable_desccol">'."2..Door mode 3..Continuous mode</td>\n";
