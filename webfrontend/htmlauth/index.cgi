@@ -1016,8 +1016,10 @@ sub searchdevices
 	# Devices config
 	my $jsonobjdev = LoxBerry::JSON->new();
 	my $cfgdev = $jsonobjdev->open(filename => $CFGFILEDEVICES);
-	# Clear content
+	# Clear content, but keep the old entries for bridges that do not answer
+	my %olddev = %$cfgdev;
 	foreach ( keys %$cfgdev ) { delete $cfgdev->{$_}; }
+	my $answered = 0;
 	
 	# Bridges config
 	my $jsonobj = LoxBerry::JSON->new();
@@ -1042,15 +1044,23 @@ sub searchdevices
 				token	=> $cfg->{$bridgeid}->{token}
 			);
 			
-			if ($response->code eq "200") {
+			my $devices;
+			if ($response and $response->code eq "200") {
 				LOGINF "P$$ searchdevices: Authenticated successfully.";
-			} else {
-				LOGINF "P$$ searchdevices: Authentication failed - skipping.";
+				LOGDEB "P$$ searchdevices /list: " . $response->decoded_content;
+				my $jsonobjgetdev = LoxBerry::JSON->new();
+				$devices = eval { $jsonobjgetdev->parse($response->decoded_content) };
+			}
+			if (ref($devices) ne "ARRAY") {
+				# Offline, wrong token or no valid answer: its devices are not gone
+				LOGWARN "P$$ searchdevices: No device list from Bridge $bridgeid (HTTP " . ($response ? $response->code : "-") . ") - keeping its known devices.";
+				foreach my $nukiId (keys %olddev) {
+					next if ( ($olddev{$nukiId}->{bridgeId} // "") ne $bridgeid or $cfgdev->{$nukiId} );
+					$cfgdev->{$nukiId} = $olddev{$nukiId};
+				}
 				next;
 			}
-			LOGDEB "P$$ searchdevices /list: " . $response->decoded_content;
-			my $jsonobjgetdev = LoxBerry::JSON->new();
-			my $devices = $jsonobjgetdev->parse($response->decoded_content);
+			$answered++;
 			
 			# Parsing /list Devices
 			for my $results( @{$devices} ){
@@ -1089,12 +1099,10 @@ sub searchdevices
 				$cfgdev->{$results->{nukiId}}->{paired} = $results->{paired};
 			}
 			
-			
-			
-			$jsonobjdev->write();
-			
 		}	
 	}
+	# Write once at the end, so nobody reads a list with only some of the bridges
+	$jsonobjdev->write() if ($answered);
 	return ($errors);
 }
 
