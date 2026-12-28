@@ -1817,6 +1817,7 @@ sub getdevicedownloads
 	# Get current date
 	my ($sec,$min,$hour,$mday,$mon,$year,$wday,$yday,$isdst) = localtime();
 	$year+=1900;
+	$mon+=1;
 	
 	my $currdev = $devices->{$nukiId};
 	my $devtype = $currdev->{deviceType};
@@ -1854,6 +1855,9 @@ sub getdevicedownloads
 
 	
 	$xml = $VO->output;
+	# Loxone Config imports an analogue output without correction values as 0/0. Set its own
+	# default 10/10 (value unchanged), as LoxoneTemplateBuilder does not write them for outputs.
+	$xml =~ s{^(?!.*SourceValHigh)(.*<VirtualOutCmd .*Analog="true".*?)\s*/>}{$1 SourceValLow="0" DestValLow="0" SourceValHigh="10" DestValHigh="10"/>}mg;
 	$payload{vo} = $xml;
 	$payload{voFilename} = "VO_NUKI_$currdev->{name}.xml";
 	
