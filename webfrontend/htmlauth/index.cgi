@@ -1130,7 +1130,9 @@ sub callback
 	my ($bridgeid) = @_;
 
 	my $bridgeloopsmax = 5;
+	my $bridgecallbacksmax = 3; # Limit of the Nuki bridge
 	my %bridgeloops;
+	my $bridgefailures=0;
 	my $bridgeerrors=0;
 	my $bridgemsg;
 
@@ -1168,12 +1170,15 @@ sub callback
 			next;
 		}
 		
-		my $callbacks = callback_list($cfgdev->{$bridgeid});
+		my ($callbacks, $listerror) = callback_list($cfgdev->{$bridgeid});
 		
 		if (!$callbacks) {
-			LOGINF "P$$ callback: No callbacks for $cfgdev->{$bridgeid}";
-			callback_add($cfgdev->{$bridgeid}, $fullcallbackurl."?lbuid=".$lbuid);
-			redo;
+			$bridgemsg = "callback: Bridge $bridgeid - Could not read the callbacks. $listerror";
+			LOGERR "P$$ ".$bridgemsg;
+			# One more try, then give up: Waiting for an unreachable bridge takes long
+			redo if( !$bridgefailures++ );
+			$bridgeerrors++;
+			next;
 		}
 		
 		my $checkresult = callback_fuzzycheck($cfgdev->{$bridgeid}, $callbacks);
@@ -1189,14 +1194,35 @@ sub callback
 		} else {
 			# Callback missing
 			LOGINF "P$$ callback: callback missing and will be added for " . $bridgeid;
-			callback_add($cfgdev->{$bridgeid}, $fullcallbackurl."?lbuid=".$lbuid);
-			redo;
+			my ($added, $adderror) = callback_add($cfgdev->{$bridgeid}, $fullcallbackurl."?lbuid=".$lbuid);
+			redo if( $added );
+			$bridgemsg = "callback: Bridge $bridgeid - Could not add the callback, changes of the lock state will not be reported. $adderror";
+			my @registered = map { (split(/\?/, $_->{url}))[0] } @{$callbacks->{callbacks}};
+			if( @registered >= $bridgecallbacksmax ) {
+				$bridgemsg .= " All $bridgecallbacksmax callbacks of the bridge are in use, remove one of them: " . join(", ", @registered);
+			}
+			LOGERR "P$$ ".$bridgemsg;
+			redo if( !$bridgefailures++ );
+			$bridgeerrors++;
+			next;
 		}
 	}
 	return ($bridgeerrors, $bridgemsg);
 }
 
+# Describes why a request to the bridge failed
+# Input: http response object of api_call
+sub api_errortext
+{
+	my ($response) = @_;
+	return "IP or port of the bridge is missing." if( !$response );
+	return "The token is invalid (HTTP 401)." if( $response->code eq "401" );
+	return "The request failed (HTTP " . $response->status_line . ").";
+}
+
 # Requests the callback list from a given bridgeobj
+# Returns:	callbacks object
+#			undef .... error (in list context with the reason as second value)
 sub callback_list
 {
 	my ($bridgeobj) = @_;
@@ -1215,9 +1241,9 @@ sub callback_list
 				token	=> $bridgeobj->{token},
 	);
 	
-	if ($response->code ne "200") {
+	if (!$response or $response->code ne "200") {
 		LOGINF "P$$ callback_list: Could not query callback list";
-		return;
+		return wantarray ? (undef, api_errortext($response)) : undef;
 	}
 	
 	# Parse response
@@ -1240,7 +1266,8 @@ sub ajax_callback_list
 	
 	my $bridgeobj = $cfg->{$bridgeid};
 	
-	my $callbacks = callback_list( $bridgeobj );
+	my ($callbacks, $listerror) = callback_list( $bridgeobj );
+	return (1, $listerror) if (!$callbacks);
 	$callbacks = $callbacks->{callbacks};
 	
 	return(0, "Callbacks received ok", $callbacks);
@@ -1375,6 +1402,10 @@ sub callback_uninstall
 		
 		$looprun++;	
 		LOGDEB "P$$ callback_uninstall: Loop run $looprun";
+		if( $looprun > 10 ) {
+			LOGERR "P$$ callback_uninstall: Bridge $bridgeid does not remove the callbacks - giving up";
+			return (1, "Bridge does not remove the callbacks");
+		}
 		
 		# Query callbacks
 		LOGDEB "P$$ Querying callbacks";
@@ -1548,7 +1579,7 @@ sub callback_remove_all_from_all {
 
 # Registers a new callback
 # Returns:	1 ........ success
-#			undef .... error
+#			(undef, reason) .... error
 sub callback_add
 {
 	my ($bridgeobj, $callbackurl) = @_;
@@ -1557,7 +1588,7 @@ sub callback_add
 	
 	if(!$bridgeobj or !$callbackurl) {
 		LOGINF "P$$ callback_add: Missing parameters";
-		return undef;
+		return (undef, "Parameters are missing.");
 	}
 		
 	# URL-Encode callback url
@@ -1586,7 +1617,7 @@ sub callback_add
 		} else {
 			LOGINF "P$$ callback_add: Unknown error adding callback url $callbackurl_enc HTTP ".$response->code." ".$response->decoded_content."";
 		}
-		return;
+		return (undef, api_errortext($response));
 	}
 	
 	# Parse response
@@ -1597,7 +1628,7 @@ sub callback_add
 		return 1;
 	}
 	LOGINF "P$$ callback_add: Error '" . $success->{message} . "' after adding callback url $callbackurl_enc";
-	return undef;
+	return (undef, "The bridge answered: '" . $success->{message} . "'.");
 }
 
 sub callback_lbuid_get_from_file
